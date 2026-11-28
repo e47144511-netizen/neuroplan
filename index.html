@@ -1,0 +1,2758 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NeuroPlan 50 | برنامه‌ریز هوشمند، تایمر و رویدادها</title>
+
+  <!-- فونت فارسی وزیرمتن -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Vazirmatn', 'Tahoma', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- React 18 & Babel Standalone -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Vazirmatn', Tahoma, system-ui, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+    /* تم روز (سفید و آبی) */
+    html:not(.dark) body {
+      background-color: #f8fafc;
+      background-image:
+        radial-gradient(circle at 12% 6%, rgba(37, 99, 235, 0.08) 0%, transparent 40%),
+        radial-gradient(circle at 88% 12%, rgba(2, 132, 199, 0.08) 0%, transparent 42%),
+        linear-gradient(180deg, #f8fafc 0%, #eff6ff 100%);
+      color: #0f172a;
+    }
+    /* تم شب (سرمه‌ای و آبی تیره) */
+    html.dark body {
+      background-color: #0b1120;
+      background-image:
+        radial-gradient(circle at 15% 8%, rgba(59, 130, 246, 0.14) 0%, transparent 42%),
+        radial-gradient(circle at 88% 12%, rgba(56, 189, 248, 0.11) 0%, transparent 44%),
+        linear-gradient(180deg, #0b1120 0%, #0f172a 100%);
+      color: #f1f5f9;
+    }
+
+    /* کارت‌های دو تم */
+    .np-card {
+      background: #ffffff;
+      border: 1px solid #dbeafe;
+      box-shadow: 0 4px 18px -4px rgba(37, 99, 235, 0.07), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+    html.dark .np-card {
+      background: rgba(17, 24, 39, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid #1e3a5f;
+      box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.45);
+    }
+
+    /* نوار هدر و ناوبری پایین */
+    .np-bar {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-color: #dbeafe;
+    }
+    html.dark .np-bar {
+      background: rgba(11, 17, 32, 0.92);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-color: #1e3a5f;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes overtimePulse {
+      0%, 100% { text-shadow: 0 0 18px rgba(245, 158, 11, 0.7); }
+      50% { text-shadow: 0 0 30px rgba(16, 185, 129, 0.85); }
+    }
+    .overtime-glow {
+      animation: overtimePulse 1.8s infinite ease-in-out;
+    }
+    @keyframes checkPop {
+      0% { transform: scale(0.8); }
+      50% { transform: scale(1.16); }
+      100% { transform: scale(1); }
+    }
+    .check-pop {
+      animation: checkPop 0.22s ease-out;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // ==================== ثابت‌های تقویم شمسی ۱۴۰۵ ====================
+    const YEAR = 1405;
+    const TODAY_KEY = '1405-09-07'; // شنبه ۷ آذر ۱۴۰۵
+    const STORAGE_KEY = 'neuroplan50_complete_v5';
+    const THEME_KEY = 'neuroplan50_theme_v5';
+
+    const MONTH_NAMES = [
+      'فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور',
+      'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند'
+    ];
+    const MONTH_DAYS = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29];
+    const WEEKDAY_SHORT = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج'];
+    const WEEKDAY_FULL = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'جمعه'];
+
+    const CURATED_PALETTE = [
+      '#2563EB', // Royal Blue
+      '#0284C7', // Sky Blue
+      '#6366F1', // Indigo
+      '#10B981', // Emerald
+      '#8B5CF6', // Violet
+      '#F59E0B', // Amber
+      '#EC4899', // Rose
+      '#14B8A6'  // Teal
+    ];
+
+    const EVENT_TYPES = {
+      birthday: { label: 'تولد', icon: '🎂', color: '#EC4899' },
+      exam: { label: 'امتحان', icon: '📝', color: '#F59E0B' },
+      meeting: { label: 'قرار مهم', icon: '📅', color: '#2563EB' },
+      other: { label: 'سایر', icon: '📌', color: '#0284C7' }
+    };
+
+    const PRIORITIES = {
+      urgent_important: { label: 'فوری و مهم', color: '#E11D48' },
+      important: { label: 'مهم', color: '#2563EB' },
+      urgent: { label: 'فوری', color: '#D97706' },
+      low: { label: 'عادی', color: '#64748B' }
+    };
+
+    // ==================== توابع کمکی تقویم شمسی ۱۴۰۵ ====================
+    const pad2 = (n) => String(n).padStart(2, '0');
+    const makeDateKey = (m, d) => `${YEAR}-${pad2(m)}-${pad2(d)}`;
+    const parseDateKey = (key) => {
+      const parts = String(key || TODAY_KEY).split('-').map(Number);
+      return { year: parts[0] || YEAR, month: parts[1] || 9, day: parts[2] || 7 };
+    };
+
+    // ۱ فروردین ۱۴۰۵ برابر با شنبه (اندیس ۰)
+    const getDayOfYear = (month, day) => {
+      let sum = 0;
+      for (let i = 0; i < month - 1; i++) sum += MONTH_DAYS[i];
+      return sum + (day - 1);
+    };
+
+    const fromDayOfYear = (doy) => {
+      const clamped = Math.max(0, Math.min(364, doy));
+      let rem = clamped;
+      for (let i = 0; i < 12; i++) {
+        if (rem < MONTH_DAYS[i]) {
+          return { month: i + 1, day: rem + 1, key: makeDateKey(i + 1, rem + 1) };
+        }
+        rem -= MONTH_DAYS[i];
+      }
+      return { month: 12, day: 29, key: makeDateKey(12, 29) };
+    };
+
+    const getWeekdayIndex = (month, day) => getDayOfYear(month, day) % 7;
+
+    const getNextDateKey = (dateKey) => {
+      const { month, day } = parseDateKey(dateKey);
+      return fromDayOfYear(getDayOfYear(month, day) + 1).key;
+    };
+
+    const getWeekDates = (dateKey) => {
+      const { month, day } = parseDateKey(dateKey);
+      const doy = getDayOfYear(month, day);
+      const startDoy = doy - (doy % 7);
+      const days = [];
+      for (let i = 0; i < 7; i++) {
+        const info = fromDayOfYear(startDoy + i);
+        days.push({
+          ...info,
+          weekdayIndex: i,
+          weekdayName: WEEKDAY_FULL[i],
+          weekdayShort: WEEKDAY_SHORT[i]
+        });
+      }
+      return days;
+    };
+
+    const getDaysUntilEvent = (ev) => {
+      const today = parseDateKey(TODAY_KEY);
+      const evDate = parseDateKey(ev.date);
+      const todayDoy = getDayOfYear(today.month, today.day);
+      const evDoy = getDayOfYear(evDate.month, evDate.day);
+      let diff = evDoy - todayDoy;
+      if (diff < 0 && ev.yearly) {
+        diff = 365 + diff;
+      }
+      return diff;
+    };
+
+    const formatCountdown = (daysLeft) => {
+      if (daysLeft === 0) return 'امروز!';
+      if (daysLeft === 1) return 'فردا';
+      if (daysLeft > 1) return `${daysLeft} روز دیگر`;
+      return 'گذشته';
+    };
+
+    const formatDurationLabel = (mins) => {
+      if (!mins || mins <= 0) return '۰ دقیقه';
+      if (mins < 60) return `${mins} دقیقه`;
+      const hrs = mins / 60;
+      const formatted = Number.isInteger(hrs) ? String(hrs) : hrs.toFixed(1).replace(/\.0$/, '');
+      return `${formatted} ساعت`;
+    };
+
+    const formatHoursShort = (mins) => {
+      if (!mins) return '0';
+      const hrs = mins / 60;
+      return Number.isInteger(hrs) ? String(hrs) : hrs.toFixed(1).replace(/\.0$/, '');
+    };
+
+    const formatMMSS = (sec) => `${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`;
+    const genId = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+
+    // ==================== توابع کمکی کارهای تکراری و عادی ====================
+    const isTaskOnDate = (task, dateKey) => {
+      const rec = task.recurrence || 'none';
+      if (rec === 'none') return task.date === dateKey;
+      // برای کارهای تکراری از تاریخ شروع به بعد نمایش داده شوند
+      if (task.date && dateKey < task.date) return false;
+      if (rec === 'daily') return true;
+      if (rec === 'weekdays') {
+        const { month, day } = parseDateKey(dateKey);
+        const wd = getWeekdayIndex(month, day);
+        return Array.isArray(task.recurrenceDays) && task.recurrenceDays.includes(wd);
+      }
+      return false;
+    };
+
+    const isTaskCompletedOnDate = (task, dateKey) => {
+      const rec = task.recurrence || 'none';
+      if (rec === 'none') return Boolean(task.completed);
+      return Boolean(task.completedDates && task.completedDates[dateKey]);
+    };
+
+    const getTaskDurationOnDate = (task, dateKey) => {
+      const rec = task.recurrence || 'none';
+      if (rec === 'none') {
+        return Number(task.loggedDuration || task.duration) || 0;
+      }
+      if (task.loggedDurations && task.loggedDurations[dateKey]) {
+        return Number(task.loggedDurations[dateKey]) || 0;
+      }
+      return Number(task.duration) || 0;
+    };
+
+    // محاسبه درصد پیشرفت هدف هوشمند
+    const calcGoalProgress = (goal) => {
+      if (goal.mode === 'daily') {
+        const target = Math.max(1, Number(goal.target) || (goal.scope === 'weekly' ? (goal.targetDays?.length || 1) : 20));
+        const done = goal.scope === 'weekly'
+          ? (goal.checkedDays || []).length
+          : Math.max(0, Number(goal.current) || 0);
+        return { percent: Math.min(100, Math.round((done / target) * 100)), done, target };
+      } else {
+        const target = Math.max(1, Number(goal.target) || 1);
+        const done = Math.max(0, Number(goal.current) || 0);
+        return { percent: Math.min(100, Math.round((done / target) * 100)), done, target };
+      }
+    };
+
+    // ==================== داده‌های نمونه اولیه (سال ۱۴۰۵) ====================
+    const DEFAULT_CATEGORIES = [
+      { id: 'routine', name: 'روتین', color: '#2563EB' },
+      { id: 'sport', name: 'ورزش', color: '#0284C7' },
+      { id: 'study', name: 'مطالعه', color: '#6366F1' },
+      { id: 'project', name: 'پروژه', color: '#10B981' }
+    ];
+
+    const DEFAULT_TASKS = [
+      {
+        id: 't1',
+        title: 'روتین صبحگاهی و برنامه‌ریزی روز',
+        date: '1405-09-07',
+        time: '07:30',
+        duration: 45,
+        categoryId: 'routine',
+        priority: 'important',
+        completed: false,
+        recurrence: 'daily',
+        recurrenceDays: [],
+        completedDates: { '1405-09-07': true, '1405-09-08': true, '1405-09-09': true },
+        loggedDurations: { '1405-09-07': 45, '1405-09-08': 40, '1405-09-09': 45 }
+      },
+      {
+        id: 't2',
+        title: 'تمرین بدنسازی و کششی',
+        date: '1405-09-07',
+        time: '09:00',
+        duration: 60,
+        categoryId: 'sport',
+        priority: 'important',
+        completed: false,
+        recurrence: 'weekdays',
+        recurrenceDays: [0, 2, 4], // شنبه، دوشنبه، چهارشنبه
+        completedDates: { '1405-09-07': true, '1405-09-09': true },
+        loggedDurations: { '1405-09-07': 65, '1405-09-09': 60 }
+      },
+      {
+        id: 't3',
+        title: 'مطالعه عمیق معماری نرم‌افزار',
+        date: '1405-09-07',
+        time: '11:30',
+        duration: 90,
+        categoryId: 'study',
+        priority: 'urgent_important',
+        completed: false,
+        recurrence: 'none',
+        recurrenceDays: []
+      },
+      {
+        id: 't4',
+        title: 'توسعه رابط کاربری پروژه',
+        date: '1405-09-08',
+        time: '10:00',
+        duration: 120,
+        categoryId: 'project',
+        priority: 'urgent_important',
+        completed: true,
+        recurrence: 'none',
+        recurrenceDays: []
+      },
+      {
+        id: 't5',
+        title: 'مطالعه زبان و یادداشت‌برداری',
+        date: '1405-09-09',
+        time: '18:30',
+        duration: 75,
+        categoryId: 'study',
+        priority: 'important',
+        completed: true,
+        recurrence: 'none',
+        recurrenceDays: []
+      },
+      {
+        id: 't6',
+        title: 'پیاده‌سازی ماژول جدید پروژه',
+        date: '1405-09-10',
+        time: '14:00',
+        duration: 90,
+        categoryId: 'project',
+        priority: 'urgent',
+        completed: true,
+        recurrence: 'none',
+        recurrenceDays: []
+      }
+    ];
+
+    const DEFAULT_EVENTS = [
+      { id: 'e1', title: 'جلسه ارائه پروژه', date: '1405-09-07', type: 'meeting', yearly: false },
+      { id: 'e2', title: 'تولد داداش', date: '1405-09-09', type: 'birthday', yearly: true },
+      { id: 'e3', title: 'امتحان میان‌ترم', date: '1405-09-12', type: 'exam', yearly: false }
+    ];
+
+    const DEFAULT_GOALS = [
+      {
+        id: 'g1',
+        scope: 'weekly',
+        mode: 'daily',
+        title: 'ورزش منظم در هفته',
+        target: 4,
+        current: 2,
+        unit: 'روز',
+        targetDays: [0, 2, 4, 5],
+        checkedDays: [0, 2]
+      },
+      {
+        id: 'g2',
+        scope: 'weekly',
+        mode: 'numeric',
+        title: 'حل تست و تمرین تخصصی',
+        target: 100,
+        current: 45,
+        unit: 'تست',
+        checkedDays: []
+      },
+      {
+        id: 'g3',
+        scope: 'monthly',
+        mode: 'daily',
+        title: 'بیداری قبل از ۷ صبح در ماه',
+        target: 20,
+        current: 8,
+        unit: 'روز',
+        checkedDays: []
+      },
+      {
+        id: 'g4',
+        scope: 'monthly',
+        mode: 'numeric',
+        title: 'کار عمیق و برنامه‌نویسی ماهانه',
+        target: 40,
+        current: 16,
+        unit: 'ساعت',
+        checkedDays: []
+      }
+    ];
+
+    const DEFAULT_HABITS = [
+      { id: 'h1', title: 'نوشیدن ۸ لیوان آب روزانه', done: true },
+      { id: 'h2', title: '۱۵ دقیقه مطالعه قبل از خواب', done: false },
+      { id: 'h3', title: 'بدون گوشی تا ۳۰ دقیقه بعد از بیداری', done: true }
+    ];
+
+    // ==================== کامپوننت نمودار خط شکسته (SVG Line Chart) ====================
+    function LineChart({
+      weekDates,
+      valuesByDate,
+      color,
+      gradientId,
+      title,
+      subtitle,
+      totalMinutes,
+      completionRate,
+      isTotalChart = false,
+      isDark = false
+    }) {
+      const [activeIdx, setActiveIdx] = useState(null);
+
+      const W = 340;
+      const H = 166;
+      const padL = 34;
+      const padR = 16;
+      const padT = 26;
+      const padB = 28;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      const hoursArray = weekDates.map((d) => (valuesByDate[d.key] || 0) / 60);
+      const rawMax = Math.max(...hoursArray, 0);
+      const maxHours = rawMax <= 1 ? 1 : rawMax <= 2 ? 2 : rawMax <= 4 ? 4 : Math.ceil(rawMax / 2) * 2;
+      const yTicks = [0, maxHours / 2, maxHours];
+
+      const points = weekDates.map((d, idx) => {
+        const x = padL + plotW - (idx / 6) * plotW;
+        const hrs = hoursArray[idx];
+        const y = padT + plotH - (hrs / maxHours) * plotH;
+        return { x, y, mins: valuesByDate[d.key] || 0, day: d };
+      });
+
+      const polylinePoints = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+      const areaPoints = [
+        `${points[0].x.toFixed(1)},${(padT + plotH).toFixed(1)}`,
+        ...points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`),
+        `${points[points.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)}`
+      ].join(' ');
+
+      const activePoint = activeIdx !== null ? points[activeIdx] : null;
+      const strokeRef = isTotalChart ? `url(#${gradientId}_stroke)` : color;
+
+      const gridStroke = isDark ? 'rgba(148, 163, 184, 0.16)' : 'rgba(37, 99, 235, 0.12)';
+      const axisTextColor = isDark ? '#94A3B8' : '#64748B';
+      const emptyDotFill = isDark ? '#1E293B' : '#E2E8F0';
+      const dotStroke = isDark ? '#0B1120' : '#FFFFFF';
+      const pillBg = isDark ? '#0F172A' : '#FFFFFF';
+      const pillText = isDark ? '#F1F5F9' : '#0F172A';
+
+      return (
+        <div className="np-card rounded-3xl p-4 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span
+                className="w-3 h-3 rounded-full shrink-0"
+                style={{
+                  background: isTotalChart ? 'linear-gradient(135deg, #2563EB, #0284C7)' : color,
+                  boxShadow: `0 0 10px ${color}66`
+                }}
+              />
+              <div className="min-w-0">
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 truncate">{title}</h4>
+                {subtitle && <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{subtitle}</p>}
+              </div>
+            </div>
+
+            <div className="text-left shrink-0">
+              <div className="text-xs font-black tabular-nums px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-slate-900/90 border border-blue-100 dark:border-slate-700 text-blue-700 dark:text-sky-300">
+                {formatDurationLabel(totalMinutes)}
+              </div>
+              {typeof completionRate === 'number' && (
+                <p className="text-[10px] text-blue-600 dark:text-sky-400 font-bold mt-1 text-center tabular-nums">
+                  {completionRate}٪ تکمیل
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="relative w-full select-none">
+            <svg
+              viewBox={`0 0 ${W} ${H}`}
+              className="w-full h-auto overflow-visible"
+              onMouseLeave={() => setActiveIdx(null)}
+            >
+              <defs>
+                <linearGradient id={`${gradientId}_fill`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={color} stopOpacity={isDark ? '0.32' : '0.22'} />
+                  <stop offset="100%" stopColor={color} stopOpacity="0.0" />
+                </linearGradient>
+                {isTotalChart && (
+                  <linearGradient id={`${gradientId}_stroke`} x1="1" y1="0" x2="0" y2="0">
+                    <stop offset="0%" stopColor={isDark ? '#3B82F6' : '#2563EB'} />
+                    <stop offset="100%" stopColor={isDark ? '#38BDF8' : '#0284C7'} />
+                  </linearGradient>
+                )}
+              </defs>
+
+              {yTicks.map((val, i) => {
+                const y = padT + plotH - (val / maxHours) * plotH;
+                const label = Number.isInteger(val) ? `${val}h` : `${val.toFixed(1)}h`;
+                return (
+                  <g key={i}>
+                    <line
+                      x1={padL}
+                      y1={y}
+                      x2={W - padR}
+                      y2={y}
+                      stroke={gridStroke}
+                      strokeDasharray="3 4"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={padL - 8}
+                      y={y + 3.5}
+                      textAnchor="end"
+                      fill={axisTextColor}
+                      fontSize="9.5"
+                      className="tabular-nums"
+                    >
+                      {label}
+                    </text>
+                  </g>
+                );
+              })}
+
+              <polygon points={areaPoints} fill={`url(#${gradientId}_fill)`} />
+              <polyline
+                fill="none"
+                stroke={strokeRef}
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                points={polylinePoints}
+              />
+
+              {points.map((pt, idx) => {
+                const isSelected = activeIdx === idx;
+                const hasValue = pt.mins > 0;
+                const isFriday = pt.day.weekdayIndex === 6;
+
+                return (
+                  <g
+                    key={pt.day.key}
+                    className="cursor-pointer"
+                    onClick={() => setActiveIdx(isSelected ? null : idx)}
+                    onMouseEnter={() => setActiveIdx(idx)}
+                  >
+                    <rect x={pt.x - 18} y={padT - 10} width="36" height={plotH + 34} fill="transparent" />
+
+                    {isSelected && (
+                      <line
+                        x1={pt.x}
+                        y1={pt.y}
+                        x2={pt.x}
+                        y2={padT + plotH}
+                        stroke={color}
+                        strokeOpacity="0.4"
+                        strokeDasharray="2 3"
+                        strokeWidth="1.2"
+                      />
+                    )}
+
+                    {(hasValue || isSelected) && (
+                      <circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={isSelected ? 9 : 6.5}
+                        fill={color}
+                        fillOpacity={isSelected ? 0.25 : 0.14}
+                      />
+                    )}
+
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={isSelected ? 5 : 4.2}
+                      fill={hasValue || isSelected ? color : emptyDotFill}
+                      stroke={dotStroke}
+                      strokeWidth="1.8"
+                    />
+
+                    <text
+                      x={pt.x}
+                      y={H - 8}
+                      textAnchor="middle"
+                      fill={
+                        isSelected
+                          ? (isDark ? '#F1F5F9' : '#0F172A')
+                          : isFriday
+                          ? '#E11D48'
+                          : axisTextColor
+                      }
+                      fontSize="10.5"
+                      fontWeight={isSelected ? '800' : '600'}
+                    >
+                      {pt.day.weekdayShort}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {activePoint && (() => {
+                const pillW = 80;
+                const pillH = 22;
+                const clampedX = Math.max(padL, Math.min(W - padR - pillW, activePoint.x - pillW / 2));
+                const pillY = Math.max(2, activePoint.y - 30);
+                return (
+                  <g className="pointer-events-none">
+                    <rect
+                      x={clampedX}
+                      y={pillY}
+                      width={pillW}
+                      height={pillH}
+                      rx="8"
+                      fill={pillBg}
+                      stroke={color}
+                      strokeWidth="1.3"
+                    />
+                    <text
+                      x={clampedX + pillW / 2}
+                      y={pillY + 14.5}
+                      textAnchor="middle"
+                      fill={pillText}
+                      fontSize="10"
+                      fontWeight="700"
+                      className="tabular-nums"
+                    >
+                      {formatDurationLabel(activePoint.mins)}
+                    </text>
+                  </g>
+                );
+              })()}
+            </svg>
+          </div>
+        </div>
+      );
+    }
+
+    // ==================== اپلیکیشن اصلی ====================
+    function App() {
+      // تم روز و شب
+      const [theme, setTheme] = useState(() => {
+        try { return localStorage.getItem(THEME_KEY) || 'light'; } catch { return 'light'; }
+      });
+      const isDark = theme === 'dark';
+
+      useEffect(() => {
+        if (isDark) document.documentElement.classList.add('dark');
+        else document.documentElement.classList.remove('dark');
+        try { localStorage.setItem(THEME_KEY, theme); } catch {}
+      }, [theme, isDark]);
+
+      // بارگذاری داده‌ها از LocalStorage
+      const initial = useMemo(() => {
+        try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch { return {}; }
+      }, []);
+
+      const [categories, setCategories] = useState(
+        initial.categories?.length ? initial.categories : DEFAULT_CATEGORIES
+      );
+      const [tasks, setTasks] = useState(
+        Array.isArray(initial.tasks) ? initial.tasks : DEFAULT_TASKS
+      );
+      const [events, setEvents] = useState(
+        Array.isArray(initial.events) ? initial.events : DEFAULT_EVENTS
+      );
+      const [goals, setGoals] = useState(
+        Array.isArray(initial.goals) ? initial.goals : DEFAULT_GOALS
+      );
+      const [habits, setHabits] = useState(
+        Array.isArray(initial.habits) ? initial.habits : DEFAULT_HABITS
+      );
+
+      // ناوبری و تب‌ها
+      const [activeTab, setActiveTab] = useState('calendar'); // calendar | charts | goals | backup
+      const [calendarMode, setCalendarMode] = useState('month'); // month | week
+      const [goalsSubTab, setGoalsSubTab] = useState('weekly'); // weekly | monthly | events
+      const [selectedDate, setSelectedDate] = useState(TODAY_KEY);
+      const [viewMonth, setViewMonth] = useState(9);
+
+      // مودال‌ها و اعلان
+      const [showTaskModal, setShowTaskModal] = useState(false);
+      const [editingTaskId, setEditingTaskId] = useState(null);
+      const [showEventModal, setShowEventModal] = useState(false);
+      const [showGoalModal, setShowGoalModal] = useState(false);
+      const [showTimerModal, setShowTimerModal] = useState(false);
+      const [confirmReset, setConfirmReset] = useState(false);
+      const [toast, setToast] = useState(null);
+
+      // فرم کار (با پشتیبانی از تکرار)
+      const [taskTitle, setTaskTitle] = useState('');
+      const [taskCat, setTaskCat] = useState(categories[0]?.id || 'routine');
+      const [taskTime, setTaskTime] = useState('09:00');
+      const [taskDuration, setTaskDuration] = useState(45);
+      const [taskPriority, setTaskPriority] = useState('important');
+      const [taskRecurrence, setTaskRecurrence] = useState('none'); // none | daily | weekdays
+      const [taskRecDays, setTaskRecDays] = useState([0, 2, 4]);
+
+      // فرم رویداد
+      const [evTitle, setEvTitle] = useState('');
+      const [evType, setEvType] = useState('birthday');
+      const [evMonth, setEvMonth] = useState(9);
+      const [evDay, setEvDay] = useState(7);
+      const [evYearly, setEvYearly] = useState(true);
+
+      // فرم دسته‌بندی
+      const [newCatName, setNewCatName] = useState('');
+      const [newCatColor, setNewCatColor] = useState(CURATED_PALETTE[4]);
+
+      // فرم هدف هوشمند (OKR)
+      const [goalScope, setGoalScope] = useState('weekly'); // weekly | monthly
+      const [goalMode, setGoalMode] = useState('daily'); // daily | numeric
+      const [goalTitle, setGoalTitle] = useState('');
+      const [goalTargetDays, setGoalTargetDays] = useState([0, 2, 4]);
+      const [goalTarget, setGoalTarget] = useState(100);
+      const [goalUnit, setGoalUnit] = useState('تست');
+      const [quickAddValues, setQuickAddValues] = useState({});
+
+      // فرم عادت
+      const [newHabitTitle, setNewHabitTitle] = useState('');
+
+      // تایمر تمرکز تمام‌صفحه
+      const [timerTask, setTimerTask] = useState(null);
+      const [timerDateKey, setTimerDateKey] = useState(TODAY_KEY);
+      const [timerPresetMin, setTimerPresetMin] = useState(50);
+      const [timerSecondsLeft, setTimerSecondsLeft] = useState(50 * 60);
+      const [timerElapsed, setTimerElapsed] = useState(0);
+      const [timerOvertime, setTimerOvertime] = useState(0);
+      const [timerRunning, setTimerRunning] = useState(false);
+
+      // پشتیبان و JSON
+      const [jsonText, setJsonText] = useState('');
+      const [importMode, setImportMode] = useState('merge'); // merge | replace
+      const fileInputRef = useRef(null);
+
+      // ذخیره خودکار در LocalStorage
+      useEffect(() => {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ categories, tasks, events, goals, habits })
+          );
+        } catch {}
+      }, [categories, tasks, events, goals, habits]);
+
+      // اجرای تایمر تمرکز
+      useEffect(() => {
+        if (!timerRunning) return;
+        const id = setInterval(() => {
+          setTimerElapsed((el) => el + 1);
+          setTimerSecondsLeft((prev) => {
+            if (prev > 0) return prev - 1;
+            setTimerOvertime((ov) => ov + 1);
+            return 0;
+          });
+        }, 1000);
+        return () => clearInterval(id);
+      }, [timerRunning]);
+
+      const notify = (msg, type = 'success') => {
+        setToast({ msg, type });
+        setTimeout(() => setToast(null), 2600);
+      };
+
+      const categoryMap = useMemo(() => {
+        const m = {};
+        categories.forEach((c) => { m[c.id] = c; });
+        return m;
+      }, [categories]);
+
+      const activeWeekDates = useMemo(() => getWeekDates(selectedDate), [selectedDate]);
+
+      const selectedDayTasks = useMemo(() => {
+        return tasks
+          .filter((t) => isTaskOnDate(t, selectedDate))
+          .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+      }, [tasks, selectedDate]);
+
+      const unfinishedNonRecurringCount = useMemo(() => {
+        return selectedDayTasks.filter(
+          (t) => (t.recurrence || 'none') === 'none' && !isTaskCompletedOnDate(t, selectedDate)
+        ).length;
+      }, [selectedDayTasks, selectedDate]);
+
+      const selectedDayEvents = useMemo(() => {
+        const { month, day } = parseDateKey(selectedDate);
+        return events.filter((ev) => {
+          const d = parseDateKey(ev.date);
+          return d.month === month && d.day === day;
+        });
+      }, [events, selectedDate]);
+
+      const upcomingEvents = useMemo(() => {
+        return events
+          .map((ev) => ({ ...ev, daysLeft: getDaysUntilEvent(ev) }))
+          .filter((ev) => ev.daysLeft >= 0 && ev.daysLeft <= 14)
+          .sort((a, b) => a.daysLeft - b.daysLeft);
+      }, [events]);
+
+      const allSortedEvents = useMemo(() => {
+        return events
+          .map((ev) => ({ ...ev, daysLeft: getDaysUntilEvent(ev) }))
+          .sort((a, b) => a.daysLeft - b.daysLeft);
+      }, [events]);
+
+      // ==================== آمار نمودارها (فقط کارهای انجام‌شده!) ====================
+      const chartStats = useMemo(() => {
+        const totalByDate = {};
+        let totalCompletedMins = 0;
+        let totalWeekTaskCount = 0;
+        let totalWeekCompletedCount = 0;
+
+        const byCat = {};
+        categories.forEach((c) => {
+          byCat[c.id] = { byDate: {}, completedMins: 0, totalCount: 0, completedCount: 0 };
+        });
+
+        activeWeekDates.forEach((d) => {
+          const dayTasks = tasks.filter((t) => isTaskOnDate(t, d.key));
+          dayTasks.forEach((t) => {
+            totalWeekTaskCount += 1;
+            if (byCat[t.categoryId]) byCat[t.categoryId].totalCount += 1;
+
+            if (isTaskCompletedOnDate(t, d.key)) {
+              const dur = getTaskDurationOnDate(t, d.key);
+              totalWeekCompletedCount += 1;
+              totalByDate[d.key] = (totalByDate[d.key] || 0) + dur;
+              totalCompletedMins += dur;
+
+              if (byCat[t.categoryId]) {
+                byCat[t.categoryId].byDate[d.key] = (byCat[t.categoryId].byDate[d.key] || 0) + dur;
+                byCat[t.categoryId].completedMins += dur;
+                byCat[t.categoryId].completedCount += 1;
+              }
+            }
+          });
+        });
+
+        const totalCompletionRate = totalWeekTaskCount
+          ? Math.round((totalWeekCompletedCount / totalWeekTaskCount) * 100)
+          : 0;
+
+        return { totalByDate, totalCompletedMins, totalCompletionRate, byCat };
+      }, [tasks, categories, activeWeekDates]);
+
+      // ==================== اکشن‌های کارها ====================
+      const handleSelectDate = (dateKey) => {
+        setSelectedDate(dateKey);
+        setViewMonth(parseDateKey(dateKey).month);
+      };
+
+      const shiftWeek = (delta) => {
+        const { month, day } = parseDateKey(selectedDate);
+        const next = fromDayOfYear(getDayOfYear(month, day) + delta * 7);
+        setSelectedDate(next.key);
+        setViewMonth(next.month);
+      };
+
+      const openAddTaskModal = () => {
+        setEditingTaskId(null);
+        setTaskTitle('');
+        setTaskCat(categories[0]?.id || 'routine');
+        setTaskTime('09:00');
+        setTaskDuration(45);
+        setTaskPriority('important');
+        setTaskRecurrence('none');
+        setTaskRecDays([0, 2, 4]);
+        setShowTaskModal(true);
+      };
+
+      const openEditTaskModal = (task) => {
+        setEditingTaskId(task.id);
+        setTaskTitle(task.title);
+        setTaskCat(task.categoryId || categories[0]?.id || 'routine');
+        setTaskTime(task.time || '09:00');
+        setTaskDuration(task.duration || 45);
+        setTaskPriority(task.priority || 'important');
+        setTaskRecurrence(task.recurrence || 'none');
+        setTaskRecDays(Array.isArray(task.recurrenceDays) && task.recurrenceDays.length ? task.recurrenceDays : [0, 2, 4]);
+        setShowTaskModal(true);
+      };
+
+      const handleSaveTask = (e) => {
+        e.preventDefault();
+        if (!taskTitle.trim()) return;
+        const catId = categoryMap[taskCat] ? taskCat : (categories[0]?.id || 'routine');
+        const recDays = taskRecurrence === 'weekdays'
+          ? (taskRecDays.length ? [...taskRecDays].sort((a, b) => a - b) : [0, 2, 4])
+          : [];
+
+        if (editingTaskId) {
+          setTasks((prev) =>
+            prev.map((t) =>
+              t.id === editingTaskId
+                ? {
+                    ...t,
+                    title: taskTitle.trim(),
+                    categoryId: catId,
+                    time: taskTime || '09:00',
+                    duration: Math.max(5, Number(taskDuration) || 30),
+                    priority: taskPriority,
+                    recurrence: taskRecurrence,
+                    recurrenceDays: recDays
+                  }
+                : t
+            )
+          );
+          notify('کار ویرایش شد');
+        } else {
+          setTasks((prev) => [
+            ...prev,
+            {
+              id: genId('t'),
+              title: taskTitle.trim(),
+              date: selectedDate,
+              time: taskTime || '09:00',
+              duration: Math.max(5, Number(taskDuration) || 30),
+              categoryId: catId,
+              priority: taskPriority,
+              completed: false,
+              recurrence: taskRecurrence,
+              recurrenceDays: recDays,
+              completedDates: {},
+              loggedDurations: {}
+            }
+          ]);
+          notify('کار جدید ثبت شد');
+        }
+        setShowTaskModal(false);
+      };
+
+      const toggleTaskOnDate = (taskId, dateKey) => {
+        setTasks((prev) =>
+          prev.map((t) => {
+            if (t.id !== taskId) return t;
+            const rec = t.recurrence || 'none';
+            if (rec === 'none') {
+              return { ...t, completed: !t.completed };
+            }
+            const nextDates = { ...(t.completedDates || {}) };
+            nextDates[dateKey] = !nextDates[dateKey];
+            return { ...t, completedDates: nextDates };
+          })
+        );
+      };
+
+      const deleteTask = (id) => {
+        setTasks((prev) => prev.filter((t) => t.id !== id));
+        notify('کار حذف شد');
+      };
+
+      // انتقال تمام کارهای ناتمام غیرتکراری به فردا
+      const handleMoveUnfinishedToTomorrow = () => {
+        const nextDate = getNextDateKey(selectedDate);
+        let movedCount = 0;
+        setTasks((prev) =>
+          prev.map((t) => {
+            if ((t.recurrence || 'none') === 'none' && t.date === selectedDate && !t.completed) {
+              movedCount += 1;
+              return { ...t, date: nextDate };
+            }
+            return t;
+          })
+        );
+        if (movedCount > 0) {
+          notify(`${movedCount} کار ناتمام به فردا (${nextDate}) منتقل شد`);
+        } else {
+          notify('کار ناتمامی برای انتقال وجود ندارد', 'error');
+        }
+      };
+
+      // ==================== اکشن‌های تایمر تمرکز ====================
+      const openFocusTimer = (task) => {
+        setTimerTask(task);
+        setTimerDateKey(selectedDate);
+        setTimerRunning(false);
+        const mins = task ? (Number(task.duration) || 50) : 50;
+        setTimerPresetMin(mins);
+        setTimerSecondsLeft(mins * 60);
+        setTimerElapsed(0);
+        setTimerOvertime(0);
+        setShowTimerModal(true);
+      };
+
+      const handleFinishAndLogTimer = () => {
+        setTimerRunning(false);
+        if (timerTask) {
+          const loggedMins = timerElapsed >= 30
+            ? Math.max(1, Math.round(timerElapsed / 60))
+            : (Number(timerTask.duration) || timerPresetMin);
+
+          setTasks((prev) =>
+            prev.map((t) => {
+              if (t.id !== timerTask.id) return t;
+              const rec = t.recurrence || 'none';
+              if (rec === 'none') {
+                return { ...t, completed: true, loggedDuration: loggedMins, duration: loggedMins };
+              }
+              return {
+                ...t,
+                completedDates: { ...(t.completedDates || {}), [timerDateKey]: true },
+                loggedDurations: { ...(t.loggedDurations || {}), [timerDateKey]: loggedMins }
+              };
+            })
+          );
+          notify(`«${timerTask.title}» با ${loggedMins} دقیقه ثبت شد و نمودارها آپدیت شدند`);
+        } else {
+          notify('جلسه تمرکز پایان یافت');
+        }
+        setShowTimerModal(false);
+      };
+
+      // ==================== اکشن‌های رویدادها ====================
+      const openAddEventModal = () => {
+        const { month, day } = parseDateKey(selectedDate);
+        setEvTitle('');
+        setEvType('birthday');
+        setEvMonth(month);
+        setEvDay(day);
+        setEvYearly(true);
+        setShowEventModal(true);
+      };
+
+      const handleSaveEvent = (e) => {
+        e.preventDefault();
+        if (!evTitle.trim()) return;
+        const maxD = MONTH_DAYS[evMonth - 1];
+        const safeDay = Math.max(1, Math.min(maxD, Number(evDay) || 1));
+        setEvents((prev) => [
+          ...prev,
+          {
+            id: genId('e'),
+            title: evTitle.trim(),
+            date: makeDateKey(evMonth, safeDay),
+            type: evType,
+            yearly: evYearly
+          }
+        ]);
+        setShowEventModal(false);
+        notify('رویداد جدید ثبت شد');
+      };
+
+      const deleteEvent = (id) => {
+        setEvents((prev) => prev.filter((ev) => ev.id !== id));
+        notify('رویداد حذف شد');
+      };
+
+      const requestBrowserNotification = () => {
+        if (!('Notification' in window)) {
+          notify('مرورگر از اعلان پشتیبانی نمی‌کند', 'error');
+          return;
+        }
+        Notification.requestPermission().then((perm) => {
+          if (perm === 'granted') {
+            const first = upcomingEvents[0];
+            new Notification('NeuroPlan 50 - یادآور فعال شد', {
+              body: first
+                ? `${EVENT_TYPES[first.type]?.icon || '🔔'} ${formatCountdown(first.daysLeft)}: ${first.title}`
+                : 'اعلان‌های یادآور رویدادها فعال شدند.'
+            });
+            notify('اعلان مرورگر فعال شد');
+          } else {
+            notify('دسترسی اعلان رد شد', 'error');
+          }
+        });
+      };
+
+      // ==================== اکشن‌های دسته‌بندی ====================
+      const handleAddCategory = (e) => {
+        e.preventDefault();
+        if (!newCatName.trim()) return;
+        const cat = { id: genId('cat'), name: newCatName.trim(), color: newCatColor };
+        setCategories((prev) => [...prev, cat]);
+        setNewCatName('');
+        notify(`دسته «${cat.name}» و نمودار خط شکسته‌اش ساخته شد`);
+      };
+
+      const deleteCategory = (id) => {
+        if (categories.length <= 1) {
+          notify('حداقل یک دسته‌بندی باید باقی بماند', 'error');
+          return;
+        }
+        setCategories((prev) => prev.filter((c) => c.id !== id));
+        notify('دسته‌بندی حذف شد');
+      };
+
+      // ==================== اکشن‌های اهداف هوشمند (OKR) ====================
+      const openAddGoalModal = (scope) => {
+        setGoalScope(scope);
+        setGoalMode('daily');
+        setGoalTitle('');
+        setGoalTargetDays([0, 2, 4]);
+        setGoalTarget(scope === 'weekly' ? 100 : 20);
+        setGoalUnit('تست');
+        setShowGoalModal(true);
+      };
+
+      const handleAddGoal = (e) => {
+        e.preventDefault();
+        if (!goalTitle.trim()) return;
+        let newGoal;
+        if (goalMode === 'daily') {
+          if (goalScope === 'weekly') {
+            const days = goalTargetDays.length ? [...goalTargetDays].sort((a, b) => a - b) : [0, 1, 2, 3, 4, 5, 6];
+            newGoal = {
+              id: genId('g'),
+              scope: 'weekly',
+              mode: 'daily',
+              title: goalTitle.trim(),
+              target: days.length,
+              current: 0,
+              unit: 'روز',
+              targetDays: days,
+              checkedDays: []
+            };
+          } else {
+            newGoal = {
+              id: genId('g'),
+              scope: 'monthly',
+              mode: 'daily',
+              title: goalTitle.trim(),
+              target: Math.max(1, Number(goalTarget) || 20),
+              current: 0,
+              unit: 'روز',
+              checkedDays: []
+            };
+          }
+        } else {
+          newGoal = {
+            id: genId('g'),
+            scope: goalScope,
+            mode: 'numeric',
+            title: goalTitle.trim(),
+            target: Math.max(1, Number(goalTarget) || 100),
+            current: 0,
+            unit: goalUnit.trim() || 'واحد',
+            checkedDays: []
+          };
+        }
+        setGoals((prev) => [...prev, newGoal]);
+        setShowGoalModal(false);
+        notify('هدف هوشمند ثبت شد');
+      };
+
+      const toggleWeeklyGoalDay = (goalId, dayIdx) => {
+        setGoals((prev) =>
+          prev.map((g) => {
+            if (g.id !== goalId) return g;
+            const exists = (g.checkedDays || []).includes(dayIdx);
+            const nextChecked = exists
+              ? g.checkedDays.filter((d) => d !== dayIdx)
+              : [...(g.checkedDays || []), dayIdx];
+            return { ...g, checkedDays: nextChecked, current: nextChecked.length };
+          })
+        );
+      };
+
+      const updateGoalCurrent = (goalId, delta) => {
+        setGoals((prev) =>
+          prev.map((g) =>
+            g.id === goalId ? { ...g, current: Math.max(0, (Number(g.current) || 0) + delta) } : g
+          )
+        );
+      };
+
+      const deleteGoal = (goalId) => {
+        setGoals((prev) => prev.filter((g) => g.id !== goalId));
+        notify('هدف حذف شد');
+      };
+
+      // ==================== پشتیبان‌گیری فایل و JSON ====================
+      const buildExportString = () =>
+        JSON.stringify({ categories, tasks, events, goals, habits }, null, 2);
+
+      const handleDownloadBackup = () => {
+        const blob = new Blob([buildExportString()], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `neuroplan50-backup-${TODAY_KEY}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        notify('فایل پشتیبان دانلود شد');
+      };
+
+      const applyImportedData = (parsed, mode) => {
+        if (mode === 'replace') {
+          if (Array.isArray(parsed.categories) && parsed.categories.length) setCategories(parsed.categories);
+          if (Array.isArray(parsed.tasks)) setTasks(parsed.tasks);
+          if (Array.isArray(parsed.events)) setEvents(parsed.events);
+          if (Array.isArray(parsed.goals)) setGoals(parsed.goals);
+          if (Array.isArray(parsed.habits)) setHabits(parsed.habits);
+        } else {
+          if (Array.isArray(parsed.categories)) {
+            setCategories((prev) => {
+              const ids = new Set(prev.map((c) => c.id));
+              return [...prev, ...parsed.categories.filter((c) => !ids.has(c.id))];
+            });
+          }
+          if (Array.isArray(parsed.tasks)) setTasks((prev) => [...prev, ...parsed.tasks]);
+          if (Array.isArray(parsed.events)) setEvents((prev) => [...prev, ...parsed.events]);
+          if (Array.isArray(parsed.goals)) setGoals((prev) => [...prev, ...parsed.goals]);
+          if (Array.isArray(parsed.habits)) setHabits((prev) => [...prev, ...parsed.habits]);
+        }
+      };
+
+      const handleRestoreFile = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            applyImportedData(parsed, importMode);
+            notify(importMode === 'replace' ? 'فایل پشتیبان جایگزین شد' : 'فایل پشتیبان ادغام شد');
+          } catch {
+            notify('فایل JSON نامعتبر است', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      };
+
+      const handleCopyJSON = () => {
+        const str = jsonText.trim() || buildExportString();
+        setJsonText(str);
+        const el = document.createElement('textarea');
+        el.value = str;
+        document.body.appendChild(el);
+        el.select();
+        try {
+          document.execCommand('copy');
+          notify('کد JSON کپی شد');
+        } catch {
+          notify('خطا در کپی خودکار', 'error');
+        }
+        document.body.removeChild(el);
+      };
+
+      const handleImportTextJSON = () => {
+        try {
+          const parsed = JSON.parse(jsonText);
+          applyImportedData(parsed, importMode);
+          notify(importMode === 'replace' ? 'داده‌ها جایگزین شدند' : 'داده‌ها با برنامه ادغام شدند');
+        } catch {
+          notify('فرمت JSON نامعتبر است', 'error');
+        }
+      };
+
+      const handleResetSample = () => {
+        setCategories(DEFAULT_CATEGORIES);
+        setTasks(DEFAULT_TASKS);
+        setEvents(DEFAULT_EVENTS);
+        setGoals(DEFAULT_GOALS);
+        setHabits(DEFAULT_HABITS);
+        setConfirmReset(false);
+        notify('داده‌های نمونه بازیابی شدند');
+      };
+
+      // ==================== تب ۱: تقویم و کارها ====================
+      const renderCalendarTab = () => {
+        const { month, day } = parseDateKey(selectedDate);
+        const wdName = WEEKDAY_FULL[getWeekdayIndex(month, day)];
+        const dayCompletedMins = selectedDayTasks
+          .filter((t) => isTaskCompletedOnDate(t, selectedDate))
+          .reduce((acc, t) => acc + getTaskDurationOnDate(t, selectedDate), 0);
+
+        const totalDays = MONTH_DAYS[viewMonth - 1];
+        const firstWeekday = getWeekdayIndex(viewMonth, 1);
+        const monthCells = [];
+        for (let i = 0; i < firstWeekday; i++) monthCells.push(null);
+        for (let d = 1; d <= totalDays; d++) monthCells.push(d);
+
+        const firstWeekDay = activeWeekDates[0];
+        const lastWeekDay = activeWeekDates[6];
+
+        return (
+          <div className="space-y-4">
+            {/* بنر یادآوری رویدادهای پیش‌رو */}
+            {upcomingEvents.length > 0 && (
+              <div className="rounded-3xl p-3.5 bg-gradient-to-l from-blue-600 to-sky-500 dark:from-blue-600/90 dark:to-sky-600/90 text-white shadow-lg shadow-blue-600/20 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-extrabold flex items-center gap-1.5">
+                    <span>🔔</span> یادآوری رویدادهای پیش‌رو
+                  </span>
+                  <button
+                    onClick={() => { setActiveTab('goals'); setGoalsSubTab('events'); }}
+                    className="text-[10px] font-bold bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-xl transition"
+                  >
+                    مدیریت ({events.length})
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {upcomingEvents.slice(0, 3).map((ev) => {
+                    const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.other;
+                    const evD = parseDateKey(ev.date);
+                    return (
+                      <button
+                        key={ev.id}
+                        onClick={() => handleSelectDate(ev.date)}
+                        className="w-full flex items-center justify-between gap-2 bg-white/15 hover:bg-white/25 rounded-2xl px-3 py-2 text-right transition"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-base shrink-0">{meta.icon}</span>
+                          <span className="text-xs font-extrabold truncate">
+                            {formatCountdown(ev.daysLeft)}: {ev.title}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-lg shrink-0 tabular-nums">
+                          {evD.day} {MONTH_NAMES[evD.month - 1]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* سوییچ نمای ماهانه / هفتگی */}
+            <div className="np-card p-1 rounded-2xl grid grid-cols-2 gap-1">
+              <button
+                onClick={() => setCalendarMode('month')}
+                className={`py-2 rounded-xl text-xs font-bold transition ${
+                  calendarMode === 'month'
+                    ? 'bg-blue-600 dark:bg-blue-500 text-white shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                نمای ماهانه
+              </button>
+              <button
+                onClick={() => setCalendarMode('week')}
+                className={`py-2 rounded-xl text-xs font-bold transition ${
+                  calendarMode === 'week'
+                    ? 'bg-blue-600 dark:bg-blue-500 text-white shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                نمای هفتگی
+              </button>
+            </div>
+
+            {/* تقویم ماهانه یا هفتگی */}
+            {calendarMode === 'month' ? (
+              <div className="np-card rounded-3xl overflow-hidden">
+                <div className="h-1 w-full bg-gradient-to-l from-blue-600 via-sky-500 to-indigo-500" />
+                <div className="px-4 py-3 flex items-center justify-between border-b border-blue-100 dark:border-slate-800">
+                  <button
+                    onClick={() => setViewMonth((m) => (m > 1 ? m - 1 : 12))}
+                    className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-slate-800/90 flex items-center justify-center text-blue-700 dark:text-sky-300 active:scale-90 transition"
+                  >
+                    ❯
+                  </button>
+                  <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">
+                    {MONTH_NAMES[viewMonth - 1]} <span className="text-blue-600 dark:text-sky-400 tabular-nums">{YEAR}</span>
+                  </h2>
+                  <button
+                    onClick={() => setViewMonth((m) => (m < 12 ? m + 1 : 1))}
+                    className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-slate-800/90 flex items-center justify-center text-blue-700 dark:text-sky-300 active:scale-90 transition"
+                  >
+                    ❮
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 px-2.5 pt-3 pb-1.5 text-center">
+                  {WEEKDAY_SHORT.map((wd, idx) => (
+                    <div
+                      key={wd}
+                      className={`text-[11px] font-bold ${idx === 6 ? 'text-rose-500' : 'text-slate-500 dark:text-slate-400'}`}
+                    >
+                      {wd}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-7 gap-1 p-2.5 pt-1">
+                  {monthCells.map((d, idx) => {
+                    if (!d) return <div key={`e_${idx}`} className="h-12" />;
+                    const key = makeDateKey(viewMonth, d);
+                    const isSelected = key === selectedDate;
+                    const isToday = key === TODAY_KEY;
+                    const isFriday = idx % 7 === 6;
+                    const hasTask = tasks.some((t) => isTaskOnDate(t, key));
+                    const dayEv = events.find((ev) => {
+                      const p = parseDateKey(ev.date);
+                      return p.month === viewMonth && p.day === d;
+                    });
+
+                    return (
+                      <button
+                        key={key}
+                        onClick={() => handleSelectDate(key)}
+                        className={`h-12 rounded-xl flex flex-col items-center justify-between py-1 transition active:scale-95 tabular-nums ${
+                          isSelected
+                            ? 'bg-blue-600 dark:bg-blue-500 text-white font-black shadow-md shadow-blue-600/30'
+                            : isToday
+                            ? 'bg-blue-50 dark:bg-blue-950/70 ring-1 ring-blue-500 text-blue-700 dark:text-sky-300 font-bold'
+                            : 'bg-slate-50/80 dark:bg-slate-900/45 hover:bg-blue-50/70 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200'
+                        }`}
+                      >
+                        <span className={`text-xs leading-none mt-0.5 ${!isSelected && isFriday ? 'text-rose-500 font-bold' : ''}`}>
+                          {d}
+                        </span>
+                        <div className="flex items-center justify-center gap-0.5 h-3">
+                          {dayEv && (
+                            <span className="text-[10px] leading-none">{EVENT_TYPES[dayEv.type]?.icon || '📌'}</span>
+                          )}
+                          {hasTask && (
+                            <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-blue-500 dark:bg-sky-400'}`} />
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="np-card rounded-3xl p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <button
+                    onClick={() => shiftWeek(-1)}
+                    className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-slate-800 text-[11px] font-bold text-blue-700 dark:text-sky-300 active:scale-95 transition"
+                  >
+                    هفته قبل
+                  </button>
+                  <span className="text-xs font-extrabold text-slate-800 dark:text-sky-300 tabular-nums">
+                    {firstWeekDay.day} {MONTH_NAMES[firstWeekDay.month - 1]} تا {lastWeekDay.day} {MONTH_NAMES[lastWeekDay.month - 1]}
+                  </span>
+                  <button
+                    onClick={() => shiftWeek(1)}
+                    className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-slate-800 text-[11px] font-bold text-blue-700 dark:text-sky-300 active:scale-95 transition"
+                  >
+                    هفته بعد
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-7 gap-1.5">
+                  {activeWeekDates.map((d) => {
+                    const isSelected = d.key === selectedDate;
+                    const isToday = d.key === TODAY_KEY;
+                    const compMins = tasks
+                      .filter((t) => isTaskOnDate(t, d.key) && isTaskCompletedOnDate(t, d.key))
+                      .reduce((s, t) => s + getTaskDurationOnDate(t, d.key), 0);
+                    const hasEv = events.some((ev) => {
+                      const p = parseDateKey(ev.date);
+                      return p.month === d.month && p.day === d.day;
+                    });
+
+                    return (
+                      <button
+                        key={d.key}
+                        onClick={() => handleSelectDate(d.key)}
+                        className={`rounded-2xl py-2.5 px-1 flex flex-col items-center gap-1 transition active:scale-95 border tabular-nums ${
+                          isSelected
+                            ? 'bg-blue-600 dark:bg-blue-500 border-blue-600 text-white font-black shadow-md shadow-blue-600/25'
+                            : isToday
+                            ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-400 text-blue-700 dark:text-sky-300'
+                            : 'bg-slate-50 dark:bg-slate-900/50 border-blue-100 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        <span className={`text-[10px] ${!isSelected && d.weekdayIndex === 6 ? 'text-rose-500' : ''}`}>
+                          {d.weekdayShort}
+                        </span>
+                        <span className="text-sm font-extrabold">{d.day}</span>
+                        <span className={`text-[9px] px-1 py-0.5 rounded-md ${
+                          isSelected
+                            ? 'bg-white/20 text-white'
+                            : compMins > 0
+                            ? 'bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-sky-300 font-bold'
+                            : 'text-slate-400'
+                        }`}>
+                          {hasEv ? '🎉' : compMins > 0 ? `${formatHoursShort(compMins)}س` : '—'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* رویدادهای روز انتخاب‌شده */}
+            {selectedDayEvents.length > 0 && (
+              <div className="space-y-2">
+                {selectedDayEvents.map((ev) => {
+                  const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.other;
+                  return (
+                    <div
+                      key={ev.id}
+                      className="np-card rounded-2xl p-3 flex items-center justify-between gap-2 border-r-4"
+                      style={{ borderRightColor: meta.color }}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-xl shrink-0">{meta.icon}</span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate">{ev.title}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {meta.label} {ev.yearly ? '• تکرار سالانه' : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => deleteEvent(ev.id)}
+                        className="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-[10px] font-bold text-rose-500 shrink-0"
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* هدر کارهای روز + دکمه انتقال ناتمام‌ها به فردا */}
+            <div className="space-y-2.5 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                    کارهای {wdName} {day} {MONTH_NAMES[month - 1]}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    {selectedDayTasks.length} برنامه • انجام‌شده:{' '}
+                    <span className="text-blue-600 dark:text-sky-400 font-bold">{formatDurationLabel(dayCompletedMins)}</span>
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={openAddEventModal}
+                    className="px-2.5 py-2 rounded-xl text-[11px] font-bold bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 text-blue-700 dark:text-sky-300 active:scale-95 transition"
+                  >
+                    + رویداد
+                  </button>
+                  <button
+                    onClick={openAddTaskModal}
+                    className="px-3 py-2 rounded-xl text-[11px] font-extrabold bg-gradient-to-l from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/25 active:scale-95 transition"
+                  >
+                    + افزودن کار
+                  </button>
+                </div>
+              </div>
+
+              {unfinishedNonRecurringCount > 0 && (
+                <button
+                  onClick={handleMoveUnfinishedToTomorrow}
+                  className="w-full py-2 px-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+                >
+                  <span>↪</span> انتقال {unfinishedNonRecurringCount} کار ناتمام به فردا
+                </button>
+              )}
+
+              {selectedDayTasks.length === 0 ? (
+                <div className="np-card rounded-2xl p-6 text-center space-y-1">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-300">برای این روز کاری ثبت نشده است</p>
+                  <p className="text-[11px] text-slate-400">روی «+ افزودن کار» بزنید تا برنامه بسازید.</p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {selectedDayTasks.map((task) => {
+                    const cat = categoryMap[task.categoryId] || { name: 'عمومی', color: '#64748B' };
+                    const prio = PRIORITIES[task.priority] || PRIORITIES.low;
+                    const done = isTaskCompletedOnDate(task, selectedDate);
+                    const dur = getTaskDurationOnDate(task, selectedDate);
+                    const rec = task.recurrence || 'none';
+
+                    return (
+                      <div
+                        key={task.id}
+                        className={`np-card rounded-2xl p-3.5 flex items-center gap-3 transition-all ${
+                          done ? 'opacity-65' : ''
+                        }`}
+                      >
+                        <button
+                          onClick={() => toggleTaskOnDate(task.id, selectedDate)}
+                          aria-label="تیک انجام کار"
+                          className={`w-6 h-6 shrink-0 rounded-lg border-2 flex items-center justify-center transition-all ${
+                            done
+                              ? 'bg-blue-600 dark:bg-blue-500 border-blue-600 dark:border-blue-400 text-white check-pop'
+                              : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+                          }`}
+                        >
+                          {done && (
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </button>
+
+                        <div className="flex-1 min-w-0" onClick={() => openEditTaskModal(task)}>
+                          <div className="flex items-center gap-1.5">
+                            <p className={`text-sm font-bold truncate ${
+                              done ? 'line-through text-slate-400' : 'text-slate-900 dark:text-slate-100'
+                            }`}>
+                              {task.title}
+                            </p>
+                            {rec !== 'none' && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-300 font-bold shrink-0">
+                                ↻ {rec === 'daily' ? 'هر روز' : 'هفتگی'}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                            <span
+                              className="text-[10px] font-bold px-2 py-0.5 rounded-md border"
+                              style={{
+                                backgroundColor: `${cat.color}18`,
+                                borderColor: `${cat.color}44`,
+                                color: cat.color
+                              }}
+                            >
+                              {cat.name}
+                            </span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-slate-900 text-blue-700 dark:text-sky-300 tabular-nums">
+                              {task.time}
+                            </span>
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 text-slate-600 dark:text-slate-300 tabular-nums">
+                              {formatDurationLabel(dur)}
+                            </span>
+                            <span className="text-[9.5px] font-bold" style={{ color: prio.color }}>
+                              • {prio.label}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => openFocusTimer(task)}
+                            className="p-2 rounded-xl bg-blue-50 dark:bg-blue-500/15 text-blue-600 dark:text-sky-400 active:scale-90 transition"
+                            title="شروع تایمر تمرکز"
+                          >
+                            <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M8 5v14l11-7z" />
+                            </svg>
+                          </button>
+                          <button
+                            onClick={() => deleteTask(task.id)}
+                            className="p-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-500 active:scale-90 transition"
+                            title="حذف"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      };
+
+      // ==================== تب ۲: نمودارهای خط شکسته + دسته‌بندی‌ها ====================
+      const renderChartsTab = () => {
+        const first = activeWeekDates[0];
+        const last = activeWeekDates[6];
+
+        return (
+          <div className="space-y-4">
+            <div className="np-card rounded-2xl p-3.5 flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-black text-slate-900 dark:text-slate-100">نمودارهای خط شکسته</h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                  هفته {first.day} {MONTH_NAMES[first.month - 1]} تا {last.day} {MONTH_NAMES[last.month - 1]}
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200 dark:border-blue-500/30 text-[10px] font-bold text-blue-700 dark:text-sky-300 shrink-0">
+                فقط کارهای انجام‌شده
+              </span>
+            </div>
+
+            <LineChart
+              weekDates={activeWeekDates}
+              valuesByDate={chartStats.totalByDate}
+              color={isDark ? '#3B82F6' : '#2563EB'}
+              gradientId="total_week"
+              title="نمودار کل ساعات هفته"
+              subtitle="مجموع ساعات تکمیل‌شده در تمام دسته‌ها (شنبه تا جمعه)"
+              totalMinutes={chartStats.totalCompletedMins}
+              completionRate={chartStats.totalCompletionRate}
+              isTotalChart={true}
+              isDark={isDark}
+            />
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between px-1">
+                <h3 className="text-xs font-extrabold text-slate-700 dark:text-slate-300">نمودار اختصاصی هر دسته‌بندی</h3>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">{categories.length} نمودار فعال</span>
+              </div>
+
+              {categories.map((cat) => {
+                const stat = chartStats.byCat[cat.id] || { byDate: {}, completedMins: 0, totalCount: 0, completedCount: 0 };
+                const rate = stat.totalCount ? Math.round((stat.completedCount / stat.totalCount) * 100) : 0;
+                return (
+                  <LineChart
+                    key={cat.id}
+                    weekDates={activeWeekDates}
+                    valuesByDate={stat.byDate}
+                    color={cat.color}
+                    gradientId={`cat_${cat.id}`}
+                    title={`نمودار ${cat.name}`}
+                    subtitle={`${stat.completedCount} از ${stat.totalCount} کار انجام‌شده در این هفته`}
+                    totalMinutes={stat.completedMins}
+                    completionRate={rate}
+                    isDark={isDark}
+                  />
+                );
+              })}
+            </div>
+
+            {/* مدیریت دسته‌بندی‌ها */}
+            <div className="np-card rounded-3xl p-4 space-y-4">
+              <div>
+                <h3 className="text-sm font-extrabold text-blue-700 dark:text-sky-400">مدیریت دسته‌بندی‌ها</h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">با افزودن هر دسته جدید، نمودار خط شکسته‌اش خودکار اضافه می‌شود.</p>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {categories.map((cat) => (
+                  <div
+                    key={cat.id}
+                    className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-100 dark:border-slate-800"
+                  >
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: cat.color }} />
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{cat.name}</span>
+                    <button onClick={() => deleteCategory(cat.id)} className="text-slate-400 hover:text-rose-500 text-xs pr-1">
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <form onSubmit={handleAddCategory} className="space-y-3 pt-2 border-t border-blue-100 dark:border-slate-800">
+                <input
+                  type="text"
+                  required
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="نام دسته‌بندی جدید (مثلاً: زبان، کار عمیق...)"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
+                />
+                <div className="flex items-center justify-between gap-1.5">
+                  {CURATED_PALETTE.map((col) => (
+                    <button
+                      type="button"
+                      key={col}
+                      onClick={() => setNewCatColor(col)}
+                      className={`w-7 h-7 rounded-full transition ${
+                        newCatColor === col ? 'ring-2 ring-blue-600 dark:ring-white scale-110' : 'opacity-65 hover:opacity-100'
+                      }`}
+                      style={{ backgroundColor: col }}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-l from-blue-600 to-sky-500 text-white font-black text-xs active:scale-[0.98] transition"
+                >
+                  + افزودن دسته‌بندی و ساخت نمودار
+                </button>
+              </form>
+            </div>
+          </div>
+        );
+      };
+
+      // ==================== تب ۳: اهداف هوشمند (OKR)، عادت‌ها و رویدادها ====================
+      const renderGoalCard = (goal) => {
+        const { percent, done, target } = calcGoalProgress(goal);
+        const quickVal = quickAddValues[goal.id] ?? '';
+        const targetDaysList = goal.targetDays?.length ? goal.targetDays : [0, 1, 2, 3, 4, 5, 6];
+
+        return (
+          <div key={goal.id} className="np-card rounded-3xl p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-sky-300">
+                  {goal.mode === 'daily' ? 'حالت روزانه / تقویمی' : 'حالت مقداری / عددی'}
+                </span>
+                <h4 className="text-sm font-extrabold text-slate-900 dark:text-slate-100 mt-1">{goal.title}</h4>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-sm font-black text-blue-600 dark:text-sky-400 tabular-nums">{percent}٪</span>
+                <button onClick={() => deleteGoal(goal.id)} className="text-slate-400 hover:text-rose-500 text-xs p-1">
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <div className="h-2.5 w-full rounded-full bg-blue-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-l from-blue-600 to-sky-400 transition-all duration-300"
+                  style={{ width: `${percent}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                {goal.mode === 'daily'
+                  ? `${done} از ${target} روز انجام شده`
+                  : `${done} از ${target} ${goal.unit || ''}`}
+              </p>
+            </div>
+
+            {goal.mode === 'daily' && goal.scope === 'weekly' && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {targetDaysList.map((dayIdx) => {
+                  const isDone = (goal.checkedDays || []).includes(dayIdx);
+                  return (
+                    <button
+                      key={dayIdx}
+                      onClick={() => toggleWeeklyGoalDay(goal.id, dayIdx)}
+                      className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition active:scale-95 ${
+                        isDone
+                          ? 'bg-blue-600 dark:bg-blue-500 border-blue-600 text-white shadow-sm'
+                          : 'bg-slate-50 dark:bg-slate-900 border-blue-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {isDone ? '✓ ' : ''}{WEEKDAY_FULL[dayIdx]}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {goal.mode === 'daily' && goal.scope === 'monthly' && (
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  onClick={() => updateGoalCurrent(goal.id, 1)}
+                  className="flex-1 py-2 rounded-xl bg-blue-600 dark:bg-blue-500 text-white font-bold text-xs active:scale-95 transition"
+                >
+                  +۱ روز انجام شد
+                </button>
+                <button
+                  onClick={() => updateGoalCurrent(goal.id, -1)}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs active:scale-95 transition"
+                >
+                  -۱
+                </button>
+              </div>
+            )}
+
+            {goal.mode === 'numeric' && (
+              <div className="flex items-center gap-1.5 pt-1">
+                <button
+                  onClick={() => updateGoalCurrent(goal.id, -1)}
+                  className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-black text-sm active:scale-90 transition"
+                >
+                  −
+                </button>
+                <button
+                  onClick={() => updateGoalCurrent(goal.id, 1)}
+                  className="w-9 h-9 rounded-xl bg-blue-600 dark:bg-blue-500 text-white font-black text-sm active:scale-90 transition"
+                >
+                  +
+                </button>
+                <input
+                  type="number"
+                  min="1"
+                  value={quickVal}
+                  onChange={(e) => setQuickAddValues((p) => ({ ...p, [goal.id]: e.target.value }))}
+                  placeholder={`افزودن ${goal.unit || 'مقدار'}...`}
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white tabular-nums"
+                />
+                <button
+                  onClick={() => {
+                    const num = Number(quickVal);
+                    if (num > 0) {
+                      updateGoalCurrent(goal.id, num);
+                      setQuickAddValues((p) => ({ ...p, [goal.id]: '' }));
+                    }
+                  }}
+                  className="px-3 py-2 rounded-xl bg-blue-50 dark:bg-blue-500/20 text-blue-700 dark:text-sky-300 font-bold text-xs active:scale-95 transition"
+                >
+                  ثبت
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      const renderGoalsTab = () => {
+        const weeklyList = goals.filter((g) => g.scope === 'weekly');
+        const monthlyList = goals.filter((g) => g.scope === 'monthly');
+
+        return (
+          <div className="space-y-4">
+            {/* زیرتب اهداف هفتگی / ماهانه / رویدادها */}
+            <div className="np-card p-1 rounded-2xl grid grid-cols-3 gap-1">
+              <button
+                onClick={() => setGoalsSubTab('weekly')}
+                className={`py-2 rounded-xl text-xs font-bold transition ${
+                  goalsSubTab === 'weekly'
+                    ? 'bg-blue-600 dark:bg-blue-500 text-white shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                هفتگی ({weeklyList.length})
+              </button>
+              <button
+                onClick={() => setGoalsSubTab('monthly')}
+                className={`py-2 rounded-xl text-xs font-bold transition ${
+                  goalsSubTab === 'monthly'
+                    ? 'bg-blue-600 dark:bg-blue-500 text-white shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                ماهانه ({monthlyList.length})
+              </button>
+              <button
+                onClick={() => setGoalsSubTab('events')}
+                className={`py-2 rounded-xl text-xs font-bold transition ${
+                  goalsSubTab === 'events'
+                    ? 'bg-blue-600 dark:bg-blue-500 text-white shadow-sm'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                رویدادها ({events.length})
+              </button>
+            </div>
+
+            {goalsSubTab !== 'events' ? (
+              <>
+                <button
+                  onClick={() => openAddGoalModal(goalsSubTab)}
+                  className="w-full py-2.5 rounded-2xl bg-gradient-to-l from-blue-600 to-sky-500 text-white font-black text-xs shadow-md shadow-blue-600/20 active:scale-[0.98] transition"
+                >
+                  + تعریف هدف {goalsSubTab === 'weekly' ? 'هفتگی' : 'ماهانه'} هوشمند
+                </button>
+
+                {(goalsSubTab === 'weekly' ? weeklyList : monthlyList).length === 0 ? (
+                  <div className="np-card rounded-2xl p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                    هنوز هدفی ثبت نشده است.
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {(goalsSubTab === 'weekly' ? weeklyList : monthlyList).map(renderGoalCard)}
+                  </div>
+                )}
+
+                {/* عادت‌های روزانه */}
+                <div className="np-card rounded-3xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-extrabold text-blue-700 dark:text-sky-400">عادت‌های روزانه</h3>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {habits.filter((h) => h.done).length} از {habits.length}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    {habits.map((h) => (
+                      <div
+                        key={h.id}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-blue-100 dark:border-slate-800"
+                      >
+                        <button
+                          onClick={() => setHabits((prev) => prev.map((x) => (x.id === h.id ? { ...x, done: !x.done } : x)))}
+                          className="flex items-center gap-2.5 flex-1 text-right"
+                        >
+                          <span className={`w-5 h-5 rounded-md border-2 flex items-center justify-center text-[11px] ${
+                            h.done ? 'bg-blue-600 border-blue-600 text-white font-black' : 'border-slate-300 dark:border-slate-600'
+                          }`}>
+                            {h.done && '✓'}
+                          </span>
+                          <span className={`text-xs font-semibold ${
+                            h.done ? 'line-through text-slate-400' : 'text-slate-800 dark:text-slate-100'
+                          }`}>
+                            {h.title}
+                          </span>
+                        </button>
+                        <button onClick={() => setHabits((prev) => prev.filter((x) => x.id !== h.id))} className="text-slate-400 hover:text-rose-500 text-xs px-1.5">
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!newHabitTitle.trim()) return;
+                      setHabits((prev) => [...prev, { id: genId('h'), title: newHabitTitle.trim(), done: false }]);
+                      setNewHabitTitle('');
+                    }}
+                    className="flex gap-2 pt-1"
+                  >
+                    <input
+                      type="text"
+                      value={newHabitTitle}
+                      onChange={(e) => setNewHabitTitle(e.target.value)}
+                      placeholder="عادت جدید..."
+                      className="flex-1 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                    />
+                    <button type="submit" className="px-3.5 py-2 rounded-xl bg-blue-600 dark:bg-blue-500 text-white font-bold text-xs">
+                      افزودن
+                    </button>
+                  </form>
+                </div>
+              </>
+            ) : (
+              /* مدیریت کامل رویدادها */
+              <div className="space-y-3">
+                <div className="flex gap-2">
+                  <button
+                    onClick={openAddEventModal}
+                    className="flex-1 py-2.5 rounded-2xl bg-gradient-to-l from-blue-600 to-sky-500 text-white font-black text-xs active:scale-95 transition"
+                  >
+                    + ثبت رویداد جدید
+                  </button>
+                  <button
+                    onClick={requestBrowserNotification}
+                    className="px-3.5 py-2.5 rounded-2xl bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 text-blue-700 dark:text-sky-300 font-bold text-xs active:scale-95 transition"
+                  >
+                    🔔 اعلان مرورگر
+                  </button>
+                </div>
+
+                {allSortedEvents.length === 0 ? (
+                  <div className="np-card rounded-2xl p-6 text-center text-xs text-slate-400">
+                    رویدادی ثبت نشده است.
+                  </div>
+                ) : (
+                  allSortedEvents.map((ev) => {
+                    const meta = EVENT_TYPES[ev.type] || EVENT_TYPES.other;
+                    const p = parseDateKey(ev.date);
+                    return (
+                      <div key={ev.id} className="np-card rounded-2xl p-3.5 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="text-2xl shrink-0">{meta.icon}</span>
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-slate-900 dark:text-slate-100 truncate">{ev.title}</p>
+                            <p className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                              {p.day} {MONTH_NAMES[p.month - 1]} • {formatCountdown(ev.daysLeft)} {ev.yearly ? '• سالانه' : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => deleteEvent(ev.id)}
+                          className="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-[10px] font-bold text-rose-500 shrink-0"
+                        >
+                          حذف
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        );
+      };
+
+      // ==================== تب ۴: پشتیبان‌گیری و JSON ====================
+      const renderBackupTab = () => (
+        <div className="space-y-4">
+          {/* دانلود و بازیابی فایل پشتیبان */}
+          <div className="np-card rounded-3xl p-4 space-y-3">
+            <h3 className="text-sm font-extrabold text-blue-700 dark:text-sky-400">فایل پشتیبان مستقیم (.json)</h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              برای جلوگیری از پاک شدن اطلاعات در مرورگر، هر هفته یک نسخه پشتیبان دانلود کنید.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={handleDownloadBackup}
+                className="py-2.5 rounded-xl bg-gradient-to-l from-blue-600 to-sky-500 text-white font-black text-xs active:scale-95 transition"
+              >
+                ⬇ دانلود بک‌آپ
+              </button>
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="py-2.5 rounded-xl bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 text-blue-700 dark:text-sky-300 font-bold text-xs active:scale-95 transition"
+              >
+                ⬆ بازیابی از فایل
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleRestoreFile}
+                className="hidden"
+              />
+            </div>
+          </div>
+
+          {/* ورود و خروج متنی JSON */}
+          <div className="np-card rounded-3xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">ورود / خروج متنی JSON</h3>
+              <div className="flex bg-slate-100 dark:bg-slate-900 p-0.5 rounded-xl border border-blue-100 dark:border-slate-800">
+                <button
+                  onClick={() => setImportMode('merge')}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
+                    importMode === 'merge' ? 'bg-blue-600 text-white' : 'text-slate-500'
+                  }`}
+                >
+                  ادغام (Merge)
+                </button>
+                <button
+                  onClick={() => setImportMode('replace')}
+                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition ${
+                    importMode === 'replace' ? 'bg-rose-600 text-white' : 'text-slate-500'
+                  }`}
+                >
+                  جایگزینی
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              dir="ltr"
+              rows="7"
+              value={jsonText}
+              onChange={(e) => setJsonText(e.target.value)}
+              placeholder='{ "categories": [...], "tasks": [...], "events": [...], "goals": [...], "habits": [...] }'
+              className="w-full p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/90 border border-blue-200 dark:border-slate-700 text-xs font-mono text-blue-700 dark:text-sky-300 focus:outline-none focus:border-blue-500"
+            />
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                onClick={() => { setJsonText(buildExportString()); notify('خروجی JSON نمایش داده شد'); }}
+                className="py-2.5 rounded-xl bg-blue-50 dark:bg-slate-800 text-xs font-bold text-blue-700 dark:text-sky-300"
+              >
+                نمایش
+              </button>
+              <button
+                onClick={handleCopyJSON}
+                className="py-2.5 rounded-xl bg-blue-50 dark:bg-slate-800 text-xs font-bold text-blue-700 dark:text-sky-300"
+              >
+                کپی
+              </button>
+              <button
+                onClick={handleImportTextJSON}
+                className={`py-2.5 rounded-xl text-white text-xs font-black ${
+                  importMode === 'replace' ? 'bg-rose-600' : 'bg-blue-600'
+                }`}
+              >
+                اعمال JSON
+              </button>
+            </div>
+          </div>
+
+          {/* بازنشانی */}
+          <div className="np-card rounded-3xl p-4 space-y-2.5">
+            {!confirmReset ? (
+              <button
+                onClick={() => setConfirmReset(true)}
+                className="w-full py-2.5 rounded-xl bg-rose-50 dark:bg-slate-800 border border-rose-200 dark:border-slate-700 text-xs font-bold text-rose-600 dark:text-rose-400"
+              >
+                بازگشت به داده‌های نمونه اولیه
+              </button>
+            ) : (
+              <div className="flex gap-2">
+                <button onClick={handleResetSample} className="flex-1 py-2.5 rounded-xl bg-rose-600 text-white font-black text-xs">
+                  بله، بازنشانی شود
+                </button>
+                <button onClick={() => setConfirmReset(false)} className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold">
+                  انصراف
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+
+      return (
+        <div className="min-h-screen pb-24 max-w-md mx-auto">
+          {/* هدر بالا */}
+          <header className="sticky top-0 z-30 np-bar border-b px-4 py-3 flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 flex items-center justify-center text-white font-black shadow-md shadow-blue-600/25">
+                N50
+              </div>
+              <div>
+                <h1 className="text-sm font-black bg-gradient-to-l from-blue-700 to-sky-500 dark:from-blue-400 dark:to-sky-300 bg-clip-text text-transparent">
+                  NeuroPlan 50
+                </h1>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400">تقویم ۱۴۰۵ • تایمر و OKR</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+                aria-label="تغییر تم روز و شب"
+                className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-slate-800 border border-blue-200 dark:border-slate-700 flex items-center justify-center text-blue-700 dark:text-amber-300 active:scale-90 transition"
+              >
+                {isDark ? (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="4" />
+                    <path strokeLinecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+                  </svg>
+                )}
+              </button>
+
+              <button
+                onClick={() => openFocusTimer(null)}
+                className="px-3 py-2 rounded-xl bg-blue-600 dark:bg-blue-500 text-white text-xs font-bold shadow-sm active:scale-95 transition"
+              >
+                ⏱ تایمر
+              </button>
+            </div>
+          </header>
+
+          {/* محتوای اصلی */}
+          <main className="px-4 pt-4">
+            {activeTab === 'calendar' && renderCalendarTab()}
+            {activeTab === 'charts' && renderChartsTab()}
+            {activeTab === 'goals' && renderGoalsTab()}
+            {activeTab === 'backup' && renderBackupTab()}
+          </main>
+
+          {/* مودال افزودن / ویرایش کار (با تکرار) */}
+          {showTaskModal && (
+            <div
+              className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+              onClick={() => setShowTaskModal(false)}
+            >
+              <form
+                onSubmit={handleSaveTask}
+                onClick={(e) => e.stopPropagation()}
+                className="np-card rounded-3xl p-5 w-full max-w-md space-y-3 max-h-[88vh] overflow-y-auto"
+              >
+                <h3 className="text-sm font-extrabold text-blue-700 dark:text-sky-400 tabular-nums">
+                  {editingTaskId ? 'ویرایش کار' : `افزودن کار برای ${selectedDate}`}
+                </h3>
+                <input
+                  type="text"
+                  required
+                  value={taskTitle}
+                  onChange={(e) => setTaskTitle(e.target.value)}
+                  placeholder="عنوان کار..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">دسته‌بندی</label>
+                    <select
+                      value={taskCat}
+                      onChange={(e) => setTaskCat(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                    >
+                      {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">اولویت</label>
+                    <select
+                      value={taskPriority}
+                      onChange={(e) => setTaskPriority(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                    >
+                      {Object.entries(PRIORITIES).map(([k, v]) => (
+                        <option key={k} value={k}>{v.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">ساعت شروع</label>
+                    <input
+                      type="time"
+                      value={taskTime}
+                      onChange={(e) => setTaskTime(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">مدت (دقیقه)</label>
+                    <input
+                      type="number"
+                      min="5"
+                      max="600"
+                      value={taskDuration}
+                      onChange={(e) => setTaskDuration(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white tabular-nums"
+                    />
+                  </div>
+                </div>
+
+                {/* تنظیم تکرار کار روتین */}
+                <div className="space-y-2 pt-1">
+                  <label className="block text-[11px] text-slate-500 dark:text-slate-400">تکرار کار</label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: 'none', label: 'فقط همین روز' },
+                      { id: 'daily', label: 'هر روز' },
+                      { id: 'weekdays', label: 'روزهای هفته' }
+                    ].map((opt) => (
+                      <button
+                        type="button"
+                        key={opt.id}
+                        onClick={() => setTaskRecurrence(opt.id)}
+                        className={`py-2 rounded-xl text-[11px] font-bold border transition ${
+                          taskRecurrence === opt.id
+                            ? 'bg-blue-600 border-blue-600 text-white'
+                            : 'bg-slate-50 dark:bg-slate-900 border-blue-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  {taskRecurrence === 'weekdays' && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {WEEKDAY_FULL.map((name, idx) => {
+                        const active = taskRecDays.includes(idx);
+                        return (
+                          <button
+                            type="button"
+                            key={name}
+                            onClick={() =>
+                              setTaskRecDays((prev) =>
+                                prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]
+                              )
+                            }
+                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                              active
+                                ? 'bg-blue-600 border-blue-600 text-white'
+                                : 'bg-slate-50 dark:bg-slate-900 border-blue-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            {name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex gap-2 pt-2">
+                  <button type="submit" className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-black text-xs">
+                    ذخیره کار
+                  </button>
+                  <button type="button" onClick={() => setShowTaskModal(false)} className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold">
+                    بستن
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* مودال ثبت رویداد */}
+          {showEventModal && (
+            <div
+              className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+              onClick={() => setShowEventModal(false)}
+            >
+              <form
+                onSubmit={handleSaveEvent}
+                onClick={(e) => e.stopPropagation()}
+                className="np-card rounded-3xl p-5 w-full max-w-md space-y-3"
+              >
+                <h3 className="text-sm font-extrabold text-blue-700 dark:text-sky-400">ثبت رویداد و یادآور جدید</h3>
+                <input
+                  type="text"
+                  required
+                  value={evTitle}
+                  onChange={(e) => setEvTitle(e.target.value)}
+                  placeholder="عنوان رویداد (مثلاً: تولد، امتحان، قرار مهم...)"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">نوع</label>
+                    <select
+                      value={evType}
+                      onChange={(e) => setEvType(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                    >
+                      {Object.entries(EVENT_TYPES).map(([k, v]) => (
+                        <option key={k} value={k}>{v.icon} {v.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">ماه</label>
+                    <select
+                      value={evMonth}
+                      onChange={(e) => setEvMonth(Number(e.target.value))}
+                      className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                    >
+                      {MONTH_NAMES.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">روز</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max={MONTH_DAYS[evMonth - 1]}
+                      value={evDay}
+                      onChange={(e) => setEvDay(Number(e.target.value))}
+                      className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white tabular-nums"
+                    />
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={evYearly}
+                    onChange={(e) => setEvYearly(e.target.checked)}
+                    className="accent-blue-600 w-4 h-4 rounded"
+                  />
+                  <span>تکرار سالانه (مناسب تولد و سالگرد)</span>
+                </label>
+                <div className="flex gap-2 pt-2">
+                  <button type="submit" className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-black text-xs">
+                    ذخیره رویداد
+                  </button>
+                  <button type="button" onClick={() => setShowEventModal(false)} className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold">
+                    بستن
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* مودال تعریف هدف هوشمند */}
+          {showGoalModal && (
+            <div
+              className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+              onClick={() => setShowGoalModal(false)}
+            >
+              <form
+                onSubmit={handleAddGoal}
+                onClick={(e) => e.stopPropagation()}
+                className="np-card rounded-3xl p-5 w-full max-w-md space-y-3"
+              >
+                <h3 className="text-sm font-extrabold text-blue-700 dark:text-sky-400">
+                  تعریف هدف {goalScope === 'weekly' ? 'هفتگی' : 'ماهانه'} هوشمند
+                </h3>
+                <input
+                  type="text"
+                  required
+                  value={goalTitle}
+                  onChange={(e) => setGoalTitle(e.target.value)}
+                  placeholder="عنوان هدف..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setGoalMode('daily')}
+                    className={`py-2 rounded-xl text-xs font-bold border transition ${
+                      goalMode === 'daily'
+                        ? 'bg-blue-600 border-blue-600 text-white'
+                        : 'bg-slate-50 dark:bg-slate-900 border-blue-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    روزانه / تقویمی
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGoalMode('numeric')}
+                    className={`py-2 rounded-xl text-xs font-bold border transition ${
+                      goalMode === 'numeric'
+                        ? 'bg-blue-600 border-blue-600 text-white'
+                        : 'bg-slate-50 dark:bg-slate-900 border-blue-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    مقداری / عددی
+                  </button>
+                </div>
+
+                {goalMode === 'daily' && goalScope === 'weekly' && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {WEEKDAY_FULL.map((name, idx) => {
+                      const active = goalTargetDays.includes(idx);
+                      return (
+                        <button
+                          type="button"
+                          key={name}
+                          onClick={() =>
+                            setGoalTargetDays((prev) =>
+                              prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx]
+                            )
+                          }
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition ${
+                            active
+                              ? 'bg-blue-600 border-blue-600 text-white'
+                              : 'bg-slate-50 dark:bg-slate-900 border-blue-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {goalMode === 'daily' && goalScope === 'monthly' && (
+                  <div>
+                    <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">تعداد روز هدف در ماه</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="31"
+                      value={goalTarget}
+                      onChange={(e) => setGoalTarget(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white tabular-nums"
+                    />
+                  </div>
+                )}
+
+                {goalMode === 'numeric' && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">مقدار هدف</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={goalTarget}
+                        onChange={(e) => setGoalTarget(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white tabular-nums"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">واحد (تست، ساعت...)</label>
+                      <input
+                        type="text"
+                        value={goalUnit}
+                        onChange={(e) => setGoalUnit(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-blue-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex gap-2 pt-2">
+                  <button type="submit" className="flex-1 py-2.5 rounded-xl bg-blue-600 text-white font-black text-xs">
+                    ثبت هدف
+                  </button>
+                  <button type="button" onClick={() => setShowGoalModal(false)} className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold">
+                    بستن
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* مودال تمام‌صفحه تایمر تمرکز (متصل به نمودارها) */}
+          {showTimerModal && (
+            <div className="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-xl flex flex-col justify-between p-6 max-w-md mx-auto text-white">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-[11px] text-sky-400 font-bold">تایمر تمرکز اولترادین</span>
+                  <h3 className="text-sm font-black text-white mt-0.5">
+                    {timerTask ? timerTask.title : 'جلسه تمرکز آزاد'}
+                  </h3>
+                </div>
+                <button
+                  onClick={() => { setTimerRunning(false); setShowTimerModal(false); }}
+                  className="w-9 h-9 rounded-xl bg-slate-800 text-slate-300 flex items-center justify-center"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="text-center space-y-5">
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { m: 90, label: 'اولترادین' },
+                    { m: 50, label: 'کار عمیق' },
+                    { m: 25, label: 'پومودورو' }
+                  ].map((p) => (
+                    <button
+                      key={p.m}
+                      onClick={() => {
+                        setTimerRunning(false);
+                        setTimerPresetMin(p.m);
+                        setTimerSecondsLeft(p.m * 60);
+                        setTimerElapsed(0);
+                        setTimerOvertime(0);
+                      }}
+                      className={`py-2 rounded-xl border text-xs font-bold transition ${
+                        timerPresetMin === p.m
+                          ? 'bg-blue-500/25 border-sky-400 text-sky-300'
+                          : 'bg-slate-900 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {p.label}
+                      <span className="block text-[10px] opacity-80 tabular-nums">{p.m} دقیقه</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="py-5">
+                  {timerSecondsLeft === 0 && timerOvertime > 0 ? (
+                    <>
+                      <span className="inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold mb-3">
+                        وقت اضافه (حالت غرقگی)
+                      </span>
+                      <div dir="ltr" className="text-6xl font-black tabular-nums text-amber-400 overtime-glow">
+                        +{formatMMSS(timerOvertime)}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <span className="inline-block px-3 py-1 rounded-full bg-slate-800 text-sky-300 text-xs font-bold mb-3">
+                        {timerRunning ? 'در حال تمرکز...' : 'آماده شروع'}
+                      </span>
+                      <div dir="ltr" className="text-6xl font-black tabular-nums text-white">
+                        {formatMMSS(timerSecondsLeft)}
+                      </div>
+                    </>
+                  )}
+                  <p className="text-[11px] text-slate-400 mt-3 tabular-nums">
+                    زمان سپری‌شده: {Math.floor(timerElapsed / 60)} دقیقه و {timerElapsed % 60} ثانیه
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setTimerRunning((r) => !r)}
+                    className="flex-1 py-3.5 rounded-2xl bg-gradient-to-l from-blue-600 to-sky-500 text-white font-black text-sm active:scale-95 transition"
+                  >
+                    {timerRunning ? 'توقف موقت' : 'شروع تمرکز'}
+                  </button>
+                  <button
+                    onClick={() => setTimerSecondsLeft((s) => s + 5 * 60)}
+                    className="px-4 py-3.5 rounded-2xl bg-slate-800 text-sky-300 font-bold text-xs active:scale-95 transition"
+                  >
+                    +۵ دقیقه
+                  </button>
+                </div>
+
+                <button
+                  onClick={handleFinishAndLogTimer}
+                  className="w-full py-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-extrabold text-xs active:scale-95 transition"
+                >
+                  ✓ پایان و ثبت زمان در کار و نمودارها
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* اعلان Toast */}
+          {toast && (
+            <div className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl text-xs font-bold shadow-xl whitespace-nowrap ${
+              toast.type === 'error' ? 'bg-rose-600 text-white' : 'bg-blue-600 text-white'
+            }`}>
+              {toast.msg}
+            </div>
+          )}
+
+          {/* نوار ناوبری پایین (۴ تب) */}
+          <nav className="fixed bottom-0 inset-x-0 z-40 np-bar border-t">
+            <div className="max-w-md mx-auto grid grid-cols-4 h-16">
+              {[
+                {
+                  id: 'calendar',
+                  label: 'تقویم و کارها',
+                  icon: (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <rect x="3" y="4" width="18" height="18" rx="3" />
+                      <path strokeLinecap="round" d="M16 2v4M8 2v4M3 10h18" />
+                    </svg>
+                  )
+                },
+                {
+                  id: 'charts',
+                  label: 'نمودارها',
+                  icon: (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 17l6-6 4 4 8-8" />
+                      <path strokeLinecap="round" d="M3 21h18" />
+                    </svg>
+                  )
+                },
+                {
+                  id: 'goals',
+                  label: 'اهداف و عادت‌ها',
+                  icon: (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="9" />
+                      <circle cx="12" cy="12" r="5" />
+                      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+                    </svg>
+                  )
+                },
+                {
+                  id: 'backup',
+                  label: 'پشتیبان و JSON',
+                  icon: (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+                    </svg>
+                  )
+                }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex flex-col items-center justify-center gap-1 transition ${
+                    activeTab === tab.id
+                      ? 'text-blue-600 dark:text-sky-400 font-extrabold'
+                      : 'text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  {tab.icon}
+                  <span className="text-[10px]">{tab.label}</span>
+                </button>
+              ))}
+            </div>
+          </nav>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
